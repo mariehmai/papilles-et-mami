@@ -1,12 +1,16 @@
 import { expect, test } from "@playwright/test";
 
-test("recipe list shows the seeded recipes", async ({ page }) => {
+test("recipe list shows the seeded recipes", async ({ page, request }) => {
+  const total = (await (await request.get("/api/recipes")).json()).length;
+
   await page.goto("/recipes");
-  await expect(page.getByRole("button", { name: /^Toutes \(8\)/ })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: new RegExp(`^Toutes \\(${total}\\)`) })
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Crêpes sucrées" })
   ).toBeVisible();
-  await expect(page.getByText("8 recettes")).toBeVisible();
+  await expect(page.getByText(`${total} recettes`)).toBeVisible();
 });
 
 test("category filter narrows the list", async ({ page }) => {
