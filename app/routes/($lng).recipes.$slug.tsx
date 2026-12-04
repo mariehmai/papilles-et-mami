@@ -22,6 +22,7 @@ import { ServingCalculator } from "~/components/ServingCalculator";
 import { UserAvatar } from "~/components/UserAvatar";
 import i18next from "~/i18next.server";
 import { authenticator } from "~/utils/auth.server";
+import { getClientIp } from "~/utils/client-ip.server";
 import { db } from "~/utils/db.server";
 import { isFavorite, toggleFavorite } from "~/utils/favorites";
 import { buildI18nUrl } from "~/utils/i18n-redirect";
@@ -46,7 +47,7 @@ export const loader: LoaderFunction = async ({ params, request }) => {
     throw new Response("Not Found", { status: 404 });
   }
 
-  const recipe = await getRecipeBySlug(slug);
+  const recipe = await getRecipeBySlug(slug, user?.id);
 
   if (!recipe) {
     throw new Response("Not Found", { status: 404 });
@@ -98,7 +99,7 @@ export const action: ActionFunction = async ({ request, params }) => {
   }
 
   // Get user IP for spam prevention (in a real app, you'd use proper user ID)
-  const userIp = request.headers.get("x-forwarded-for") || "unknown";
+  const userIp = getClientIp(request);
 
   const success = await addComment(
     slug,

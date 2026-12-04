@@ -2,21 +2,24 @@ import type { ActionFunction, LoaderFunction } from "@remix-run/node";
 import { json } from "@remix-run/node";
 
 import { RecipeInputSchema } from "~/models";
+import { authenticator } from "~/utils/auth.server";
 import {
   getRecipeBySlug,
+  isRecipeOwner,
   updateRecipe,
   deleteRecipe,
 } from "~/utils/recipe-storage.server";
 import type { Recipe } from "~/utils/recipes";
 
-export const loader: LoaderFunction = async ({ params }) => {
+export const loader: LoaderFunction = async ({ request, params }) => {
   const { slug } = params;
 
   if (!slug) {
     return json({ error: "Recipe slug is required" }, { status: 400 });
   }
 
-  const recipe = await getRecipeBySlug(slug);
+  const user = await authenticator.isAuthenticated(request);
+  const recipe = await getRecipeBySlug(slug, user?.id);
 
   if (!recipe) {
     return json({ error: "Recipe not found" }, { status: 404 });
@@ -31,6 +34,16 @@ export const action: ActionFunction = async ({ request, params }) => {
 
   if (!slug) {
     return json({ error: "Recipe slug is required" }, { status: 400 });
+  }
+
+  const user = await authenticator.isAuthenticated(request);
+
+  if (!user) {
+    return json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  if (!(await isRecipeOwner(slug, user.id))) {
+    return json({ error: "Recipe not found" }, { status: 404 });
   }
 
   switch (method) {
@@ -49,7 +62,10 @@ export const action: ActionFunction = async ({ request, params }) => {
           );
         }
 
-        const updatedRecipeData = validation.data as Omit<Recipe, "slug">;
+        const updatedRecipeData = {
+          ...validation.data,
+          userId: user.id,
+        } as Omit<Recipe, "slug">;
         const updatedRecipe = await updateRecipe(slug, updatedRecipeData);
 
         if (!updatedRecipe) {
@@ -63,7 +79,7 @@ export const action: ActionFunction = async ({ request, params }) => {
     }
 
     case "DELETE": {
-      const deleted = deleteRecipe(slug);
+      const deleted = await deleteRecipe(slug);
 
       if (!deleted) {
         return json({ error: "Recipe not found" }, { status: 404 });

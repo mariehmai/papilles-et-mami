@@ -123,7 +123,8 @@ export async function getAllRecipes(userId?: string): Promise<Recipe[]> {
 }
 
 export async function getRecipeBySlug(
-  slug: string
+  slug: string,
+  userId?: string
 ): Promise<Recipe | undefined> {
   try {
     const recipe = await db.recipe.findUnique({
@@ -139,10 +140,42 @@ export async function getRecipeBySlug(
       },
     });
 
-    return recipe ? prismaToRecipe(recipe) : undefined;
+    if (!recipe) {
+      return undefined;
+    }
+
+    if (!recipe.isPublic && recipe.userId !== userId) {
+      return undefined;
+    }
+
+    return prismaToRecipe(recipe);
   } catch (error) {
     console.error(`Error fetching recipe ${slug}:`, error);
     return undefined;
+  }
+}
+
+/**
+ * Default recipes are seeded and ownerless, so nobody can edit or delete them
+ */
+export async function isRecipeOwner(
+  slug: string,
+  userId: string | undefined
+): Promise<boolean> {
+  if (!userId) {
+    return false;
+  }
+
+  try {
+    const recipe = await db.recipe.findUnique({
+      where: { slug },
+      select: { userId: true, isDefault: true },
+    });
+
+    return !!recipe && !recipe.isDefault && recipe.userId === userId;
+  } catch (error) {
+    console.error(`Error checking ownership of recipe ${slug}:`, error);
+    return false;
   }
 }
 
@@ -234,6 +267,8 @@ export async function updateRecipe(
         ingredients: JSON.stringify(updatedRecipe.ingredients),
         instructions: JSON.stringify(updatedRecipe.instructions),
         author: updatedRecipe.author || "Anonymous",
+        isPublic:
+          updatedRecipe.isPublic !== undefined ? updatedRecipe.isPublic : true,
       },
     });
 
