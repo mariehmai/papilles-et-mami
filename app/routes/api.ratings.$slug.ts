@@ -2,6 +2,7 @@ import type { ActionFunction, LoaderFunction } from "@remix-run/node";
 import { json } from "@remix-run/node";
 
 import { RatingSchema } from "~/models";
+import { getClientIp } from "~/utils/client-ip.server";
 import {
   getRecipeBySlug,
   updateRecipeRating,
@@ -39,7 +40,7 @@ export const action: ActionFunction = async ({ request, params }) => {
     return json({ error: "Recipe slug is required" }, { status: 400 });
   }
 
-  const userIp = request.headers.get("x-forwarded-for") || "anonymous";
+  const userIp = getClientIp(request);
 
   if (request.method === "POST") {
     try {

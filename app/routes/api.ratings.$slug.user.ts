@@ -1,6 +1,7 @@
 import type { LoaderFunction } from "@remix-run/node";
 import { json } from "@remix-run/node";
 
+import { getClientIp } from "~/utils/client-ip.server";
 import { getUserRating } from "~/utils/recipe-storage.server";
 
 // GET /api/ratings/:slug/user - Get user's rating for a recipe
@@ -13,7 +14,7 @@ export const loader: LoaderFunction = async ({ params, request }) => {
 
   try {
     // Get user IP for simple user identification (in production, use proper user auth)
-    const userIp = request.headers.get("x-forwarded-for") || "anonymous";
+    const userIp = getClientIp(request);
 
     const rating = getUserRating(slug, userIp);
 

@@ -33,8 +33,13 @@ import { useTranslation } from "react-i18next";
 
 import { BackButton } from "~/components/BackButton";
 import i18next from "~/i18next.server";
+import { authenticator } from "~/utils/auth.server";
 import { buildI18nUrl } from "~/utils/i18n-redirect";
-import { getRecipeBySlug, updateRecipe } from "~/utils/recipe-storage.server";
+import {
+  getRecipeBySlug,
+  isRecipeOwner,
+  updateRecipe,
+} from "~/utils/recipe-storage.server";
 import type { Recipe, Tag } from "~/utils/recipes";
 import { toTitleCase } from "~/utils/stringExtensions";
 import { getAllTags } from "~/utils/tag-storage.server";
@@ -42,14 +47,20 @@ import { getAllTags } from "~/utils/tag-storage.server";
 export const loader = async ({ params, request }: LoaderFunctionArgs) => {
   const locale = await i18next.getLocale(request);
   const slug = params.slug;
+  const user = await authenticator.isAuthenticated(request);
+
+  if (!user) {
+    const loginUrl = locale === "fr" ? "/login" : `/${locale}/login`;
+    return redirect(loginUrl);
+  }
 
   if (!slug) {
     throw new Response("Recipe not found", { status: 404 });
   }
 
-  const recipe = await getRecipeBySlug(slug);
+  const recipe = await getRecipeBySlug(slug, user.id);
 
-  if (!recipe) {
+  if (!recipe || !(await isRecipeOwner(slug, user.id))) {
     throw new Response("Recipe not found", { status: 404 });
   }
 
@@ -79,13 +90,24 @@ export const handle = {
 };
 
 export const action: ActionFunction = async ({ params, request }) => {
-  const formData = await request.formData();
   const locale = await i18next.getLocale(request);
   const slug = params.slug;
+  const user = await authenticator.isAuthenticated(request);
+
+  if (!user) {
+    const loginUrl = locale === "fr" ? "/login" : `/${locale}/login`;
+    return redirect(loginUrl);
+  }
 
   if (!slug) {
     return Response.json({ error: "Recipe not found" }, { status: 404 });
   }
+
+  if (!(await isRecipeOwner(slug, user.id))) {
+    return Response.json({ error: "Recipe not found" }, { status: 404 });
+  }
+
+  const formData = await request.formData();
 
   const title = formData.get("title") as string;
   const summary = formData.get("summary") as string;
